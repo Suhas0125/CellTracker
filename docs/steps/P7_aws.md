@@ -16,3 +16,7 @@
 
 ## Limits
 - Job role uses AmazonS3FullAccess (hackathon shortcut). Production: restrict to this bucket.
+
+## Tests and threading
+- 6 pytest tests (metrics, trackers on toy scenarios, detector blob count): all pass.
+- ThreadPoolExecutor for per-frame detection. Benchmark (HeLa 01, 92 frames): 1 worker 41.9 s, 2: 21.4 s, 4: 14.4 s, 8: 15.4 s.

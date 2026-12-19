@@ -14,16 +14,14 @@ def detect_all(seq, detector):
     files = sorted(glob.glob(f"{seq}/t*.tif"))
     return [centroids(detector.detect(tifffile.imread(f))) for f in files]
 
-def detect_all_feat(seq, detector):
-    from importlib import import_module
-
-    classic = import_module("src.detect.classic")
-    features = getattr(classic, "features")
-    out = []
-    for f in sorted(glob.glob(f"{seq}/t*.tif")):
+def detect_all_feat(seq, detector, workers=4):
+    from concurrent.futures import ThreadPoolExecutor
+    from src.detect.classic import features
+    def one(f):
         im = tifffile.imread(f)
-        out.append(features(detector.detect(im), im))
-    return out
+        return features(detector.detect(im), im)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return list(ex.map(one, sorted(glob.glob(f"{seq}/t*.tif"))))
 
 def load_parents(seq):
     a = np.loadtxt(f"{seq}_GT/TRA/man_track.txt", dtype=int)
