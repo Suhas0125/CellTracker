@@ -1,0 +1,34 @@
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+from scipy.spatial.distance import cdist
+
+def evaluate(pred, truth, radius=5.0):
+    """pred, truth: {id: {frame: (x, y)}}"""
+    frames = sorted({f for t in truth.values() for f in t})
+    gt2p, p2gt = {}, {}
+    for f in frames:
+        g = [(i, t[f]) for i, t in truth.items() if f in t]
+        p = [(i, t[f]) for i, t in pred.items() if f in t]
+        if not g or not p: continue
+        c = cdist([x[1] for x in g], [x[1] for x in p])
+        for r, k in zip(*linear_sum_assignment(c)):
+            if c[r, k] <= radius:
+                gt2p[(g[r][0], f)] = p[k][0]
+                p2gt[(p[k][0], f)] = g[r][0]
+    switches = runs = matched_tracks = 0
+    for gid, t in truth.items():
+        seq = [(f, gt2p[(gid, f)]) for f in sorted(t) if (gid, f) in gt2p]
+        if not seq: continue
+        matched_tracks += 1; runs += 1
+        for (f0, p0), (f1, p1) in zip(seq, seq[1:]):
+            if p1 != p0: switches += 1; runs += 1
+            elif f1 != f0 + 1: runs += 1
+    wrong = 0
+    for pid, t in pred.items():
+        seq = [p2gt[(pid, f)] for f in sorted(t) if (pid, f) in p2gt]
+        wrong += sum(a != b for a, b in zip(seq, seq[1:]))
+    total = sum(len(t) for t in truth.values())
+    return {"id_switches": switches,
+            "fragments": runs - matched_tracks,
+            "wrong_joins": wrong,
+            "completeness": round(len(gt2p) / total, 3)}
