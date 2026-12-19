@@ -27,3 +27,9 @@ class ClassicDetector(Detector):
 
 def centroids(labels):
     return np.array([r.centroid[::-1] for r in measure.regionprops(labels)]).reshape(-1, 2)  # (x, y)
+
+def features(labels, frame):
+    x = frame.astype(np.float32)
+    x = (x - np.percentile(x, 1)) / (np.percentile(x, 99.8) - np.percentile(x, 1) + 1e-9)
+    return np.array([[r.centroid[1], r.centroid[0], r.area, r.mean_intensity]
+                     for r in measure.regionprops(labels, intensity_image=x)]).reshape(-1, 4)
