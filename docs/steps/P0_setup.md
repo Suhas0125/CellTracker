@@ -1,55 +1,40 @@
 # Phase 0: Setup
-**Goal:** repo, environment, data and first frame loaded. **Date:** 18-12-2026
+**Goal:** repo, environment, data, first frame loaded. **Date:** 18-12-2026
+
+## Why this project (decision history)
+- Started as WinterAtlas (3D plant tissue under cold stress). Dropped: no public paired control vs cold-stress image stacks. Simulating the stress would test algorithms, not biology.
+- Considered SpatialOmics Fusion (Visium H&E + gene expression) and medical CT/MRI registration. Dropped: the aligned data left no hard problem, and CT/MRI was generic.
+- Chose CellTrack: real public data with ground truth, a concrete problem (keeping cell identity through touching, crossing and disappearing), and a measurable answer.
+- Rule set early: synthetic data for debugging only, claims on real data, no tuning on the test sequence, no claiming "better" unless the numbers show it.
 
 ## Step 1: Git and GitHub repo
-- **Did:** `git init -b main`, first commit, installed GitHub CLI, logged in with `gh auth login` (browser, gh as credential helper), then `gh repo create CellTracker --public --source=. --remote=origin --push`.
-- **Folders/files:** `.git/`, `.gitignore` (ignores `.venv/`, `data/`, `__pycache__/`, `.vscode/`), `README.md`.
-- **Data:** none.
-- **Bugs/mishaps:** `gh` not recognised → installed with `winget install GitHub.cli`, then restarted VSCode so PATH refreshed.
-- **Result:** remote repo at github.com/Suhas0125/CellTracker.
+- **Did:** `git init -b main`, first commit, installed GitHub CLI (`winget install GitHub.cli`), `gh auth login` (browser, gh as credential helper), `gh repo create CellTracker --public --source=. --remote=origin --push`.
+- **Files:** `.git/`, `.gitignore` (ignores `.venv/`, `data/`, `__pycache__/`, `.vscode/`), `README.md`.
+- **Bugs:** `gh` not recognised right after install: restart VSCode so PATH refreshes.
+- **Result:** github.com/Suhas0125/CellTracker.
 
 ## Step 2: Folder scaffold
-- **Did:** created the project layout with `mkdir` and empty files with `ni` (alias of `New-Item`).
-- **Folders/files:** `src/{detect,track,metrics,viewer}`, `tests/`, `docs/steps/`, `docker/`, `data/`, `scripts/`; `src/__init__.py`, `src/interfaces.py`, `docs/SPEC.md`, `docs/steps/00_index.md`, `docs/steps/P0_setup.md`.
-- **Data:** none.
-- **Bugs/mishaps:** none.
-- **Result:** project layout ready.
+- **Did:** `mkdir` for the folders and `ni` (PowerShell alias of New-Item) for empty files.
+- **Folders/files:** `src/{detect,track,metrics,viewer}`, `tests/`, `docs/steps/`, `docker/`, `data/`, `scripts/`; `src/__init__.py`, `src/interfaces.py`, `docs/SPEC.md`.
 
 ## Step 3: Python environment
-- **Did:** created `.venv`, activated it, installed numpy, opencv-python, scipy, scikit-image, tifffile, matplotlib, pytest, then imagecodecs. Froze versions with `pip freeze > requirements.txt`.
-- **Folders/files:** `.venv/` (ignored), `requirements.txt`.
-- **Data:** none.
-- **Bugs/mishaps:** typo `Acvtivate.ps1` → correct name is `Activate.ps1`. Later, reading the TIFFs failed with "LZW requires imagecodecs" → `pip install imagecodecs`, then re-freeze.
-- **Result:** reproducible environment (`pip install -r requirements.txt`).
+- **Did:** `.venv`, installed numpy, opencv-python, scipy, scikit-image, tifffile, matplotlib, pytest, imagecodecs; `pip freeze > requirements.txt`.
+- **Bugs:** typo `Acvtivate.ps1` (correct: `Activate.ps1`). Reading TIFFs failed with "LZW requires imagecodecs": `pip install imagecodecs` and re-freeze.
 
 ## Step 4: Dataset
-- **Did:** used the already-downloaded Cell Tracking Challenge training set and placed it in `data/`.
-- **Folders/files:** `data/Fluo-N2DL-HeLa/` with `01`, `02` (images), `01_GT`, `02_GT` (ground truth), `01_ST`, `02_ST` (silver-truth segmentation), `01_ERR_SEG`, `02_ERR_SEG` (deliberately imperfect segmentations). All ignored by git.
-- **Data:** Fluo-N2DL-HeLa, HeLa cells with H2B-GFP nuclei, Olympus IX81 10x, 0.645 µm/px, 30 min/frame, 182 MB (Mitocheck Consortium, Nature 2010). Chosen for easy detection, dense touching cells and long frame gaps.
-- **Bugs/mishaps:** none.
-- **Result:** raw data and ground truth on disk.
+- **Did:** used the Cell Tracking Challenge Fluo-N2DL-HeLa training set (already downloaded), placed in `data/`.
+- **Contents:** `01`, `02` (images, 92 frames each), `01_GT`, `02_GT` (ground truth: `TRA` tracks for every cell, `SEG` sparse segmentation), `01_ST`, `02_ST` (silver-truth segmentation), `01_ERR_SEG`, `02_ERR_SEG` (deliberately imperfect segmentations).
+- **Data facts:** HeLa H2B-GFP nuclei, Olympus IX81 10x, 0.645 µm/px, 30 min/frame, 182 MB (Mitocheck Consortium, Nature 2010).
+- **Why this dataset:** bright nuclei (easy detection), dense touching cells (the problem under study), long frame gaps (matching is hard).
+- **Considered and rejected:** BF-C2DL-MuSC (brightfield, would need a new detector and risked P5).
 
 ## Step 5: Interfaces
-- **Did:** wrote abstract classes `Detector`, `Tracker`, `Metric` (Strategy pattern).
-- **Folders/files:** `src/interfaces.py`.
-- **Data:** none.
-- **Bugs/mishaps:** none.
-- **Result:** trackers A, B and C can be swapped without changing the pipeline.
+- **Did:** abstract classes `Detector`, `Tracker`, `Metric` (Strategy pattern).
+- **Files:** `src/interfaces.py`. **Result:** trackers can be swapped without touching the pipeline.
 
 ## Step 6: First frame
-- **Did:** loaded `01/t000.tif` and displayed it with gamma 0.5.
-- **Folders/files:** `scripts/view_frame.py`.
-- **Data:** `data/Fluo-N2DL-HeLa/01/t000.tif`.
-- **Bugs/mishaps:** LZW compression error (see Step 3).
-- **Result:** shape (700, 1100), dtype uint16, range 32995 to 34996. Nuclei are clearly visible. Intensities sit on a high background and span only about 2000 grey levels, so images must be normalised, and dim nuclei need an adaptive threshold in P2.
-
-## Step 7: Commit
-- **Did:** `git add .`, `git commit -m "P0: scaffold, env, data, interfaces, first frame"`, `git push`.
-- **Folders/files:** whole repo except ignored folders.
-- **Bugs/mishaps:** none.
-- **Result:** P0 pushed to GitHub.
+- **Did:** loaded `01/t000.tif`, showed it with gamma 0.5 (`scripts/view_frame.py`).
+- **Result:** shape (700, 1100), uint16, range 32995 to 34996. High background, about 2000 grey levels: normalise always, and dim nuclei need an adaptive threshold.
 
 ## Phase summary
-Done: ✔ repo ✔ env ✔ data ✔ interfaces ✔ first frame.
-Not yet: toy data, metrics, detection, trackers.
-Next: P1, toy world and metrics.
+Done: ✔ repo ✔ env ✔ data ✔ interfaces ✔ first frame. Next: P1.
