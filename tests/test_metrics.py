@@ -4,7 +4,7 @@ from src.metrics.tracking_metrics import evaluate
 def test_perfect():
     truth, _ = make_scenario("crossing")
     m = evaluate(truth, truth)
-    assert m["id_switches"] == 0 and m["wrong_joins"] == 0 and m["completeness"] == 1.0
+    assert m["id_switches"] == 0 and m["wrong_joins"] == 0 and m["completeness"] == 1.0 and m["ids_per_cell"] == 1.0
 
 def test_swap():
     truth, _ = make_scenario("crossing")

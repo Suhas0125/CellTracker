@@ -9,10 +9,10 @@ def make_scenario(name, n=40, seed=0):
             truth[i] = {f: (20 + 60*i + f*0.5, 20 + 60*i) for f in range(n)}
     elif name == "crossing":
         truth[0] = {f: (20 + 4*f, 20 + 4*f) for f in range(n)}
-        truth[1] = {f: (20 + 4*f, 180 - 4*f) for f in range(n)}
+        truth[1] = {f: (24 + 4*f, 180 - 4*f) for f in range(n)}
     elif name == "gap":
         truth[0] = {f: (20 + 4*f, 100) for f in range(n)}
-        truth[1] = {f: (20 + 4*f, 112) for f in range(n)}
+        truth[1] = {f: (24 + 4*f, 112) for f in range(n)}
         miss = {(0, f) for f in range(15, 20)}
     elif name == "crowd":
         for i in range(30):

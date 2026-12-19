@@ -16,10 +16,12 @@ def evaluate(pred, truth, radius=5.0):
                 gt2p[(g[r][0], f)] = p[k][0]
                 p2gt[(p[k][0], f)] = g[r][0]
     switches = runs = matched_tracks = 0
+    id_counts = []
     for gid, t in truth.items():
         seq = [(f, gt2p[(gid, f)]) for f in sorted(t) if (gid, f) in gt2p]
         if not seq: continue
         matched_tracks += 1; runs += 1
+        id_counts.append(len({p for _, p in seq}))
         for (f0, p0), (f1, p1) in zip(seq, seq[1:]):
             if p1 != p0: switches += 1; runs += 1
             elif f1 != f0 + 1: runs += 1
@@ -29,6 +31,7 @@ def evaluate(pred, truth, radius=5.0):
         wrong += sum(a != b for a, b in zip(seq, seq[1:]))
     total = sum(len(t) for t in truth.values())
     return {"id_switches": switches,
+            "ids_per_cell": round(float(np.mean(id_counts)), 3),
             "fragments": runs - matched_tracks,
             "wrong_joins": wrong,
             "completeness": round(len(gt2p) / total, 3)}

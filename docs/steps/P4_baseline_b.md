@@ -27,3 +27,9 @@ Done: ✔ baseline B. Next: AWS hello-world (about 1 h), then P5.
 ## Extra: max_age 3 → 6
 - Toy gap: switches 1 → 0 (gap bridged). HeLa 01 B: 63 → 59 switches, fragments 346 → 348, wrong joins 128 → 131.
 - Conclusion: HeLa fragments come from detection misses (completeness 0.837) and large motion, not short gaps. Fragments count any interruption, even when the ID is kept.
+
+## Fixes before P5
+- Added `ids_per_cell` metric (1.0 = perfect). Fragments kept but treated as a detection-ceiling indicator.
+- Toy crossing offset by 4 px: A 4 switches, B 0. The earlier B > A result was an overlap artifact.
+- Gate sweep on HeLa 01: 25 px best for B (59 switches, 1.163 IDs/cell). 60 px much worse (157). Frozen at 25.
+- Fragments constant (~347) for gates ≥25: detection ceiling (completeness 0.837).
