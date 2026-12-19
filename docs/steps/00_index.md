@@ -3,7 +3,7 @@
 | Phase | Topic | Status |
 |---|---|---|
 | P0 | Setup | done |
-| P1 | Toy world and metrics | todo |
+| P1 | Toy world and metrics | done |
 | P2 | Detection | todo |
 | P3 | Baseline A (nearest neighbour) | todo |
 | P4 | Baseline B (Kalman + Hungarian) | todo |
