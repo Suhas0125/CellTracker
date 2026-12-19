@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"><title>CellTrack Viewer</title>
+<style>
+body{margin:0;font:14px system-ui;background:#111;color:#eee}
+#bar{padding:8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#222}
+#info{padding:6px 10px;color:#9cf;min-height:20px}
+canvas{display:block;margin:auto;max-width:100%}
+</style></head><body>
+<div id="bar">
+ <select id="seq"><option>01</option><option>02</option></select>
+ <select id="trk"><option>GT</option><option>A</option><option>B</option><option>C</option><option>F</option></select>
+ <button id="play">Play</button>
+ <input id="sl" type="range" min="0" value="0" style="width:300px">
+ <span id="lab"></span>
+ <label>Trail <input id="tr" type="number" value="10" min="0" max="91" style="width:50px"></label>
+</div>
+<div id="info">Click a cell for its track stats.</div>
+<div id="wrap"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let D,W,H,cam,scene,ren,plane,trailGrp=new THREE.Group(),texCache={},cur=0,timer=null;
+const loader=new THREE.TextureLoader();
+function col(id){return new THREE.Color().setHSL((id*0.618)%1,0.85,0.6);}
+async function load(){
+  const s=$('seq').value;
+  D=await (await fetch(`data/${s}/tracks.json`)).json();
+  W=D.w;H=D.h;texCache={};
+  $('sl').max=D.frames-1;$('sl').value=0;cur=0;
+  if(!ren){
+    ren=new THREE.WebGLRenderer({antialias:true});$('wrap').appendChild(ren.domElement);
+    scene=new THREE.Scene();scene.add(trailGrp);
+    ren.domElement.addEventListener('click',pick);
+  }
+  scene.children.filter(o=>o.isMesh).forEach(o=>scene.remove(o));
+  plane=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshBasicMaterial());
+  plane.position.set(W/2,-H/2,0);scene.add(plane);
+  cam=new THREE.OrthographicCamera(0,W,0,-H,-1,1);
+  const k=Math.min(window.innerWidth/W,(window.innerHeight-90)/H);
+  ren.setSize(W*k,H*k);
+  show(0);
+}
+function tex(f){return new Promise(r=>{
+  if(texCache[f])return r(texCache[f]);
+  loader.load(`data/${$('seq').value}/frames/${String(f).padStart(3,'0')}.jpg`,t=>{texCache[f]=t;r(t);});});}
+async function show(f){
+  cur=f;$('sl').value=f;
+  plane.material.map=await tex(f);plane.material.needsUpdate=true;
+  trailGrp.clear();
+  const T=D.tracks[$('trk').value],n=+$('tr').value;
+  for(const [id,pts] of Object.entries(T)){
+    const seg=pts.filter(p=>p[0]<=f&&p[0]>=f-n);
+    if(!seg.length||seg[seg.length-1][0]!==f)continue;
+    const g=new THREE.BufferGeometry().setFromPoints(seg.map(p=>new THREE.Vector3(p[1],-p[2],0.1)));
+    trailGrp.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:col(+id)})));
+    const dot=new THREE.Mesh(new THREE.CircleGeometry(4,12),new THREE.MeshBasicMaterial({color:col(+id)}));
+    dot.position.set(seg[seg.length-1][1],-seg[seg.length-1][2],0.2);trailGrp.add(dot);
+  }
+  $('lab').textContent=`frame ${f+1}/${D.frames}  (${(f*D.min_per_frame/60).toFixed(1)} h)`;
+  ren.render(scene,cam);
+}
+function pick(e){
+  const r=ren.domElement.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
+  let best=null,bd=20;
+  for(const [id,pts] of Object.entries(D.tracks[$('trk').value])){
+    const p=pts.find(q=>q[0]===cur);if(!p)continue;
+    const d=Math.hypot(p[1]-x,p[2]-y);if(d<bd){bd=d;best=[id,pts];}
+  }
+  if(!best){$('info').textContent='No cell there.';return;}
+  const [id,pts]=best;let dist=0,fr=0;
+  for(let i=1;i<pts.length;i++){dist+=Math.hypot(pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2])*D.um_per_px;fr+=pts[i][0]-pts[i-1][0];}
+  const sp=fr?dist/(fr*D.min_per_frame/60):0;
+  $('info').textContent=`Track ${id} (${$('trk').value}): ${pts.length} detections, frames ${pts[0][0]+1}-${pts[pts.length-1][0]+1}, path ${dist.toFixed(1)} µm, mean speed ${sp.toFixed(1)} µm/h`;
+}
+$('sl').oninput=e=>show(+e.target.value);
+$('trk').onchange=()=>show(cur);$('tr').onchange=()=>show(cur);
+$('seq').onchange=load;
+$('play').onclick=()=>{
+  if(timer){clearInterval(timer);timer=null;$('play').textContent='Play';return;}
+  $('play').textContent='Pause';
+  timer=setInterval(()=>show((cur+1)%D.frames),200);
+};
+load();
+</script></body></html>
