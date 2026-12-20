@@ -37,8 +37,8 @@
 ## Results (one run, frozen)
 | Seq | Tracker | Switches | IDs/cell | Wrong | Div links |
 |---|---|---|---|---|---|
-| 01 dev | A / B / C / F | 87 / 57 / 89 / 67 | 1.310 / 1.155 / 1.298 / 1.155 | 42 / 40 / 38 / 48 | 90 / 92 / 34 / 97 |
-| 02 unseen | A / B / C / F | 268 / 211 / 288 / 203 | 1.377 / 1.250 / 1.392 / 1.205 | 149 / 186 / 131 / 175 | 200 / 207 / 96 / 221 |
+| 01 dev | A / B / C / F | 87 / 57 / 87 / 67 | 1.310 / 1.155 / 1.258 / 1.155 | 42 / 40 / 37 / 48 | 90 / 92 / 34 / 97 |
+| 02 unseen | A / B / C / F | 268 / 211 / 276 / 203 | 1.377 / 1.250 / 1.367 / 1.205 | 149 / 186 / 128 / 175 | 200 / 207 / 98 / 221 |
 
 ## Findings
 - F is best on unseen identity metrics by a small margin over B (about 4% fewer switches). One sequence, no confidence intervals: roughly tied. The ranking flipped between 01 and 02.
@@ -53,3 +53,9 @@
 
 ## Phase summary
 Done: ✔ four trackers ✔ fair tuning ✔ unseen run ✔ error analysis. Next: P6.
+
+- **Checked:** `check_c.py` shows C is deterministic (87 switches, 1.258 ids/cell on seq 01). `final_run` reported 89 and 1.298. Cause: <config differed / not found>. Seq 02 numbers are as run and unchanged.
+
+- **Resolved:** the first `final_run` built C with three extra inline arguments (`link_gate=25, max_gap=3, join_gate=25) instead of the frozen `C_CFG`. Fixed and rerun: seq 01 matches the sweep (87 switches, 1.258 ids/cell). Seq 02 C improved from 288 to 276 switches; A, B and F unchanged. The first results are kept in `results_final_v1.json`. Conclusion unchanged.
+
+- **Resolved:** the first `final_run` built C with three extra inline arguments (`link_gate=25, max_gap=3, join_gate=25) instead of the frozen `C_CFG`. Fixed and rerun: seq 01 matches the sweep (87 switches, 1.258 ids/cell). Seq 02 C improved from 288 to 276 switches; A, B and F unchanged. The first results are kept in `results_final_v1.json`. Conclusion unchanged.

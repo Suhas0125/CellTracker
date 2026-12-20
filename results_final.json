@@ -17,10 +17,10 @@
       "division_links": 92
     },
     "C tracklet": {
-      "id_switches": 89,
-      "ids_per_cell": 1.298,
-      "fragments": 369,
-      "wrong_joins": 38,
+      "id_switches": 87,
+      "ids_per_cell": 1.258,
+      "fragments": 372,
+      "wrong_joins": 37,
       "completeness": 0.837,
       "division_links": 34
     },
@@ -51,12 +51,12 @@
       "division_links": 207
     },
     "C tracklet": {
-      "id_switches": 288,
-      "ids_per_cell": 1.392,
-      "fragments": 1640,
-      "wrong_joins": 131,
+      "id_switches": 276,
+      "ids_per_cell": 1.367,
+      "fragments": 1644,
+      "wrong_joins": 128,
       "completeness": 0.813,
-      "division_links": 96
+      "division_links": 98
     },
     "F flow": {
       "id_switches": 203,

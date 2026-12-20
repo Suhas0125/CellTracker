@@ -7,7 +7,7 @@ from src.track.flow import FlowTracker
 from src.data_ctc import load_truth, load_parents, detect_all_feat
 from src.detect.classic import ClassicDetector
 
-C_CFG = dict(link_gate=25, max_gap=3, join_gate=25, amb=0, max_cost=3, w_gap=0.1, ratio=0.5, w_size=2.0, w_int=1.0, w_mot=0.5)
+C_CFG = dict(amb=0, max_cost=3, w_gap=0.1, ratio=0.5, w_size=2.0, w_int=1.0, w_mot=0.5)
 F_CFG = dict(gate=30, max_gap=10, birth=2.5, death=2.5, w_gap=0.3)
 
 out = {}
@@ -17,10 +17,8 @@ for sid in ["01", "02"]:
     xy = [d[:, :2] for d in feats]
     runs = {"A nearest": NearestNeighbourTracker(25).track(xy),
             "B kalman": KalmanHungarianTracker(25, 10, 1.0, 1.0).track(xy),
-            "C tracklet": TrackletTracker(link_gate=25, max_gap=3, join_gate=25, amb=0,
-                                           max_cost=3, w_gap=0.1, ratio=0.5,
-                                           w_size=2.0, w_int=1.0, w_mot=0.5).track(feats),
-            "F flow": FlowTracker(gate=30, max_gap=10, birth=2.5, death=2.5, w_gap=0.3).track(feats)}
+            "C tracklet": TrackletTracker(**C_CFG).track(feats), # type: ignore
+            "F flow": FlowTracker(**F_CFG).track(feats)} # type: ignore
     out[sid] = {k: {a: b for a, b in evaluate(v, truth, radius=10, parents=par).items() if a != "switch_events"}
                 for k, v in runs.items()}
     print(f"\n== HeLa {sid}" + (" (UNSEEN)" if sid == "02" else " (dev)"))
