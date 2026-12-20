@@ -30,6 +30,7 @@
 ## Step 6: Tests
 - **Did:** `tests/test_trackers.py`: all four trackers perfect on well-separated cells, Kalman resolves the crossing and bridges the gap, detector counts three synthetic blobs.
 - **Result:** 6 passed (with the 2 metric tests). `min_size` FutureWarning is harmless.
+    - Second Batch run (after the C config fix) matches local results on all 8 rows.
 
 ## Step 7: Thread pool
 - **Did:** `ThreadPoolExecutor` for per-frame detection (frames independent; NumPy and OpenCV release the GIL).
