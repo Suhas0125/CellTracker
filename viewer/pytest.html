@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>Pyodide test</title>
+<body style="font:14px monospace;background:#111;color:#ddd;padding:16px"><pre id="o">Loading Pyodide...</pre>
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script>
+const log=t=>document.getElementById("o").textContent+="\n"+t;
+(async()=>{
+ const t0=performance.now();
+ const py=await loadPyodide();log("Pyodide ready");
+ await py.loadPackage(["numpy","scipy","scikit-image"]);
+ log(`Packages loaded (${((performance.now()-t0)/1000).toFixed(1)} s)`);
+ for(const f of ["__init__.py","interfaces.py","detect/classic.py","track/nearest.py","track/kalman.py","track/tracklet.py","track/flow.py"]){
+  const src=await (await fetch("py/src/"+f)).text();
+  const p="/home/pyodide/src/"+f;py.FS.mkdirTree(p.substring(0,p.lastIndexOf("/")));py.FS.writeFile(p,src);
+ }
+ log("Code written, running trackers...");
+ const out=await py.runPythonAsync(`
+import sys; sys.path.insert(0,"/home/pyodide")
+import numpy as np, time
+from src.track.nearest import NearestNeighbourTracker
+from src.track.kalman import KalmanHungarianTracker
+from src.track.tracklet import TrackletTracker
+from src.track.flow import FlowTracker
+from src.detect.classic import ClassicDetector
+rng=np.random.default_rng(0)
+pos=rng.uniform(0,300,(30,2)); fr=[]
+for f in range(40):
+    pos=pos+rng.normal(0,3,pos.shape)
+    fr.append(np.column_stack([pos,rng.uniform(80,120,30),rng.uniform(0.4,0.8,30)]))
+xy=[d[:,:2] for d in fr]; res=[]
+for n,fn in [("A",lambda:NearestNeighbourTracker(25).track(xy)),("B",lambda:KalmanHungarianTracker(25,10,1.0,1.0).track(xy)),
+             ("C",lambda:TrackletTracker(amb=0,max_cost=3,w_gap=0.1,ratio=0.5,w_size=2.0,w_int=1.0,w_mot=0.5).track(fr)),
+             ("F",lambda:FlowTracker(gate=30,max_gap=10,birth=2.5,death=2.5,w_gap=0.3).track(fr))]:
+    t=time.time(); r=fn(); res.append(f"{n}: {len(r)} tracks, {time.time()-t:.2f} s")
+yy,xx=np.mgrid[:200,:200]; img=np.full((200,200),33000.0)
+for cx,cy in [(40,40),(150,50),(100,150)]: img+=1500*np.exp(-((xx-cx)**2+(yy-cy)**2)/(2*8**2))
+t=time.time(); lab=ClassicDetector().detect(img.astype(np.uint16)); res.append(f"detector: {lab.max()} blobs, {time.time()-t:.2f} s")
+"\\n".join(res)`);
+ log(out);log(`\nTOTAL ${((performance.now()-t0)/1000).toFixed(1)} s`);
+})().catch(e=>log("ERROR: "+e));
+</script>

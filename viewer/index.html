@@ -1,84 +1,374 @@
-<!doctype html><html><head><meta charset="utf-8"><title>CellTrack Viewer</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CellTrack Viewer</title>
 <style>
-body{margin:0;font:14px system-ui;background:#111;color:#eee}
-#bar{padding:8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#222}
-#info{padding:6px 10px;color:#9cf;min-height:20px}
-canvas{display:block;margin:auto;max-width:100%}
+:root{--bg:#0f1318;--panel:#171d25;--line:#2a3340;--tx:#e6edf3;--mut:#8b98a8;--acc:#5aa9ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,Segoe UI,sans-serif}
+header{padding:14px 18px 8px}
+h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;color:var(--mut)}
+#bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 18px;background:var(--panel);border-block:1px solid var(--line)}
+label{color:var(--mut);display:flex;gap:6px;align-items:center}
+select,button,input[type=number],input[type=file]{background:#0f1318;color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+#play{width:84px;text-align:center}
+#sl{width:min(360px,90vw)}
+#time{color:var(--acc);width:190px;display:inline-block}
+#info{padding:10px 18px;min-height:42px;color:#9fd0ff}
+#views{display:flex;gap:12px;padding:0 18px;justify-content:center;flex-wrap:wrap}
+.v{position:relative}
+.v .tag{position:absolute;left:8px;top:8px;background:#000a;padding:3px 8px;border-radius:6px;font-size:12px;pointer-events:none}
+canvas{display:block;border:1px solid var(--line);border-radius:6px;cursor:crosshair}
+.box{margin:14px 18px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--mut)}
+.box b{color:var(--tx)}
+summary{cursor:pointer;color:var(--tx);font-weight:600}
+.grid{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:10px}
+.grid label{flex-direction:column;align-items:flex-start;gap:3px}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;background:#0f1318;color:var(--tx)}
 </style></head><body>
+<header>
+ <h1>CellTrack: follow every cell through time</h1>
+ <p>Real HeLa nuclei (Cell Tracking Challenge) with ground truth and four trackers, or load your own image sequence. Dot = cell, trail = recent path, colour = track ID.</p>
+</header>
 <div id="bar">
- <select id="seq"><option>01</option><option>02</option></select>
- <select id="trk"><option>GT</option><option>A</option><option>B</option><option>C</option><option>F</option></select>
+ <label>Data <select id="seq"><option value="01">HeLa 01 (development)</option><option value="02" selected>HeLa 02 (unseen test)</option></select></label>
+ <label>Tracker <select id="selR"></select></label>
+ <label><input type="checkbox" id="cmp"> Compare with <select id="selL"></select></label>
  <button id="play">Play</button>
- <input id="sl" type="range" min="0" value="0" style="width:300px">
- <span id="lab"></span>
- <label>Trail <input id="tr" type="number" value="10" min="0" max="91" style="width:50px"></label>
+ <input id="sl" type="range" min="0" value="0">
+ <span id="time"></span>
+ <label>Trail <input id="tr" type="number" value="10" min="0" max="91" style="width:56px"></label>
+ <label>Speed <select id="fps"><option value="400">Slow</option><option value="200" selected>Normal</option><option value="80">Fast</option></select></label>
+ <button id="csv">Download CSV</button>
 </div>
-<div id="info">Click a cell for its track stats.</div>
-<div id="wrap"></div>
+<div id="info">Loading data...</div>
+<div id="views"></div>
+
+<details class="box" id="mine"><summary>Use my own images</summary>
+ <p>PNG, JPG, WebP or TIFF (one file per frame, or one multi-page TIFF stack) <b>Your images stay in your browser; nothing is uploaded.</b></p>
+ <div class="grid">
+  <label>Frames <input type="file" id="files" multiple accept="image/*,.tif,.tiff"></label>
+  <label>Pixel size (µm/px) <input type="number" id="um" value="0.65" step="0.01" min="0.01" style="width:90px"></label>
+  <label>Minutes between frames <input type="number" id="mins" value="30" min="0.1" style="width:90px"></label>
+  <label>Sensitivity (lower finds dimmer cells) <input type="number" id="sens" value="0.5" step="0.05" min="0.1" max="1.5" style="width:90px"></label>
+  <label>Min cell size (px²) <input type="number" id="mina" value="30" min="1" style="width:90px"></label>
+  <label>Max move (px/frame) <input type="number" id="gate" value="25" min="1" style="width:90px"></label>
+  <label style="flex-direction:row;align-items:center"><input type="checkbox" id="py"> Run the validated trackers A, B, C, F (slower)</label>
+  <button id="go">Analyse my images</button>
+ </div>
+ <p id="mstat"></p>
+ <p><b>Limits:</b> a simple in-browser tracker (greedy nearest matching, 6-frame memory), simpler than trackers A to F. It works best for bright cells on a dark background (fluorescence). Touching cells may merge. Not validated on other species, so check the result by eye.</p>
+</details>
+
+<div class="box" id="help">
+ <b>How to use:</b> <kbd>Space</kbd> or Play to animate, <kbd>←</kbd> <kbd>→</kbd> to step one frame. Pick a tracker, or tick Compare for two side by side (e.g. ground truth against a tracker). Click a cell for its track length, path in µm and speed in µm/h.
+ <br><b>Trackers:</b> A nearest neighbour, B Kalman + Hungarian, C tracklets (own method), F global min-cost linking, GT = human ground truth. HeLa 02 was run once with frozen parameters.
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/utif@3.1.0/UTIF.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let D,W,H,cam,scene,ren,plane,trailGrp=new THREE.Group(),texCache={},cur=0,timer=null;
+const NAMES={GT:"Ground truth",A:"A: Nearest neighbour",B:"B: Kalman + Hungarian",C:"C: Tracklets (own method)",F:"F: Global flow",Q:"Quick tracker (in-browser)"};
+let D,W,H,cur=0,timer=null,views=[],tex={},req=0,MY=null;
 const loader=new THREE.TextureLoader();
-function col(id){return new THREE.Color().setHSL((id*0.618)%1,0.85,0.6);}
-async function load(){
-  const s=$('seq').value;
-  D=await (await fetch(`data/${s}/tracks.json`)).json();
-  W=D.w;H=D.h;texCache={};
-  $('sl').max=D.frames-1;$('sl').value=0;cur=0;
-  if(!ren){
-    ren=new THREE.WebGLRenderer({antialias:true});$('wrap').appendChild(ren.domElement);
-    scene=new THREE.Scene();scene.add(trailGrp);
-    ren.domElement.addEventListener('click',pick);
-  }
-  scene.children.filter(o=>o.isMesh).forEach(o=>scene.remove(o));
-  plane=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshBasicMaterial());
-  plane.position.set(W/2,-H/2,0);scene.add(plane);
-  cam=new THREE.OrthographicCamera(0,W,0,-H,-1,1);
-  const k=Math.min(window.innerWidth/W,(window.innerHeight-90)/H);
-  ren.setSize(W*k,H*k);
-  show(0);
+const col=id=>new THREE.Color().setHSL((id*0.618)%1,0.85,0.6);
+
+function fillSelects(def){
+ for(const [id,d] of [["selL",def[0]],["selR",def[1]]]){
+  const s=$(id);s.innerHTML="";
+  for(const k of Object.keys(D.tracks))s.add(new Option(NAMES[k]||k,k));
+  s.value=d;
+ }
 }
-function tex(f){return new Promise(r=>{
-  if(texCache[f])return r(texCache[f]);
-  loader.load(`data/${$('seq').value}/frames/${String(f).padStart(3,'0')}.jpg`,t=>{texCache[f]=t;r(t);});});}
-async function show(f){
-  cur=f;$('sl').value=f;
-  plane.material.map=await tex(f);plane.material.needsUpdate=true;
-  trailGrp.clear();
-  const T=D.tracks[$('trk').value],n=+$('tr').value;
+function useData(d,def){
+ D=d;W=d.w;H=d.h;cur=0;tex={};req++;
+ $("sl").max=d.frames-1;$("sl").value=0;
+ fillSelects(def);
+ $("cmp").checked=false;$("cmp").disabled=Object.keys(d.tracks).length<2;$("selL").disabled=true;
+ build();
+}
+function build(){
+ const host=$("views");host.innerHTML="";views=[];
+ const list=$("cmp").checked?["selR","selL"]:["selR"];
+ for(const id of list){
+  const box=document.createElement("div");box.className="v";
+  const tag=document.createElement("div");tag.className="tag";box.append(tag);host.append(box);
+  const ren=new THREE.WebGLRenderer({antialias:true});box.append(ren.domElement);
+  const scene=new THREE.Scene(),grp=new THREE.Group();
+  const plane=new THREE.Mesh(new THREE.PlaneGeometry(W,H),new THREE.MeshBasicMaterial());
+  plane.position.set(W/2,-H/2,0);scene.add(plane,grp);
+  const v={ren,scene,plane,grp,tag,sel:$(id),role:id==="selR"?"Tracker":"Compared",cam:new THREE.OrthographicCamera(0,W,0,-H,-1,1),selId:null};
+  ren.domElement.onclick=e=>pick(v,e);views.push(v);
+ }
+ layout();draw();
+}
+function layout(){
+ if(!views.length)return;
+ const k=Math.min((innerWidth-40-12*(views.length-1))/views.length/W,(innerHeight-280)/H);
+ const s=Math.max(k,0.3);for(const v of views)v.ren.setSize(W*s,H*s);
+}
+function getTex(f){return new Promise(r=>{
+ if(tex[f])return r(tex[f]);
+ const url=D.urls?D.urls[f]:`data/${$("seq").value}/frames/${String(f).padStart(3,"0")}.jpg`;
+ loader.load(url,t=>{tex[f]=t;r(t);});});}
+async function draw(){
+ if(!D||!views.length)return;
+ const my=++req,f=cur,n=+$("tr").value,t=await getTex(f);if(my!==req)return;
+ for(const v of views){
+  v.plane.material.map=t;v.plane.material.needsUpdate=true;v.grp.clear();
+  let alive=0;const T=D.tracks[v.sel.value];
   for(const [id,pts] of Object.entries(T)){
-    const seg=pts.filter(p=>p[0]<=f&&p[0]>=f-n);
-    if(!seg.length||seg[seg.length-1][0]!==f)continue;
-    const g=new THREE.BufferGeometry().setFromPoints(seg.map(p=>new THREE.Vector3(p[1],-p[2],0.1)));
-    trailGrp.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:col(+id)})));
-    const dot=new THREE.Mesh(new THREE.CircleGeometry(4,12),new THREE.MeshBasicMaterial({color:col(+id)}));
-    dot.position.set(seg[seg.length-1][1],-seg[seg.length-1][2],0.2);trailGrp.add(dot);
+   const seg=pts.filter(p=>p[0]<=f&&p[0]>=f-n);
+   if(!seg.length||seg[seg.length-1][0]!==f)continue;alive++;
+   const last=seg[seg.length-1],c=col(+id);
+   v.grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(seg.map(p=>new THREE.Vector3(p[1],-p[2],0.1))),new THREE.LineBasicMaterial({color:c})));
+   const d=new THREE.Mesh(new THREE.CircleGeometry(4,12),new THREE.MeshBasicMaterial({color:c}));
+   d.position.set(last[1],-last[2],0.2);v.grp.add(d);
+   if(v.selId===id){const r=new THREE.Mesh(new THREE.RingGeometry(9,11,24),new THREE.MeshBasicMaterial({color:0xffffff}));r.position.set(last[1],-last[2],0.3);v.grp.add(r);}
   }
-  $('lab').textContent=`frame ${f+1}/${D.frames}  (${(f*D.min_per_frame/60).toFixed(1)} h)`;
-  ren.render(scene,cam);
+  v.tag.textContent=`${v.role}: ${NAMES[v.sel.value]||v.sel.value} | ${alive} cells`;
+  v.ren.render(v.scene,v.cam);
+ }
+ $("sl").value=f;
+ $("time").textContent=`frame ${f+1}/${D.frames} (${(f*D.min_per_frame/60).toFixed(1)} h)`;
 }
-function pick(e){
-  const r=ren.domElement.getBoundingClientRect();
-  const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
-  let best=null,bd=20;
-  for(const [id,pts] of Object.entries(D.tracks[$('trk').value])){
-    const p=pts.find(q=>q[0]===cur);if(!p)continue;
-    const d=Math.hypot(p[1]-x,p[2]-y);if(d<bd){bd=d;best=[id,pts];}
+function go(f){cur=(f+D.frames)%D.frames;draw();}
+function pick(v,e){
+ const r=v.ren.domElement.getBoundingClientRect();
+ const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
+ let best=null,bd=20;
+ for(const [id,pts] of Object.entries(D.tracks[v.sel.value])){
+  const p=pts.find(q=>q[0]===cur);if(!p)continue;
+  const d=Math.hypot(p[1]-x,p[2]-y);if(d<bd){bd=d;best=[id,pts];}
+ }
+ if(!best){v.selId=null;$("info").textContent="No cell there. Click on a dot.";draw();return;}
+ const [id,pts]=best;let dist=0,fr=0;
+ for(let i=1;i<pts.length;i++){dist+=Math.hypot(pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2])*D.um_per_px;fr+=pts[i][0]-pts[i-1][0];}
+ const sp=fr?dist/(fr*D.min_per_frame/60):0;
+ v.selId=id;
+ $("info").textContent=`Track ${id} (${NAMES[v.sel.value]||v.sel.value}): ${pts.length} detections, frames ${pts[0][0]+1} to ${pts[pts.length-1][0]+1}, path ${dist.toFixed(1)} µm, mean speed ${sp.toFixed(1)} µm/h`;
+ draw();
+}
+async function load(){
+ $("info").textContent="Loading data...";
+ let j;
+ try{j=await (await fetch(`data/${$("seq").value}/tracks.json`)).json();}
+ catch(e){$("info").textContent="Could not load data. Serve this folder over http.";return;}
+ useData(j,["GT","F"]);
+ $("info").textContent="Ready. Click a cell for its stats.";
+}
+function toggle(){
+ if(timer){clearInterval(timer);timer=null;$("play").textContent="Play";return;}
+ $("play").textContent="Pause";timer=setInterval(()=>go(cur+1),+$("fps").value);
+}
+function exportCsv(){
+ const key=$("selR").value,rows=["track_id,frame,time_min,x_px,y_px,x_um,y_um"];
+ for(const [id,pts] of Object.entries(D.tracks[key]))for(const p of pts)
+  rows.push([id,p[0]+1,p[0]*D.min_per_frame,p[1],p[2],(p[1]*D.um_per_px).toFixed(2),(p[2]*D.um_per_px).toFixed(2)].join(","));
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([rows.join("\n")],{type:"text/csv"}));
+ a.download=`celltrack_${key}.csv`;a.click();
+}
+
+/* ---------- your own images: in-browser quick pipeline ---------- */
+function boxBlur(src,w,h,r){
+ const tmp=new Float32Array(w*h),out=new Float32Array(w*h),n=2*r+1;
+ for(let y=0;y<h;y++){let s=0;const o=y*w;
+  for(let x=-r;x<=r;x++)s+=src[o+Math.min(w-1,Math.max(0,x))];
+  for(let x=0;x<w;x++){tmp[o+x]=s/n;s+=src[o+Math.min(w-1,x+r+1)]-src[o+Math.max(0,x-r)];}}
+ for(let x=0;x<w;x++){let s=0;
+  for(let y=-r;y<=r;y++)s+=tmp[Math.min(h-1,Math.max(0,y))*w+x];
+  for(let y=0;y<h;y++){out[y*w+x]=s/n;s+=tmp[Math.min(h-1,y+r+1)*w+x]-tmp[Math.max(0,y-r)*w+x];}}
+ return out;
+}
+function norm(g){
+ const sm=[];for(let i=0;i<g.length;i+=7)sm.push(g[i]);sm.sort((a,b)=>a-b);
+ const lo=sm[(sm.length*0.01)|0],hi=sm[Math.min(sm.length-1,(sm.length*0.998)|0)],k=1/(hi-lo+1e-9);
+ for(let i=0;i<g.length;i++)g[i]=Math.min(1,Math.max(0,(g[i]-lo)*k));
+}
+function otsu(a){
+ let lo=Infinity,hi=-Infinity;for(let i=0;i<a.length;i++){const v=a[i];if(v<lo)lo=v;if(v>hi)hi=v;}
+ const B=256,hist=new Float64Array(B),k=(B-1)/(hi-lo+1e-9);
+ for(let i=0;i<a.length;i++)hist[((a[i]-lo)*k)|0]++;
+ const tot=a.length;let sum=0;for(let i=0;i<B;i++)sum+=i*hist[i];
+ let wB=0,sB=0,best=-1,bt=0;
+ for(let i=0;i<B;i++){wB+=hist[i];if(!wB)continue;const wF=tot-wB;if(!wF)break;sB+=i*hist[i];
+  const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;bt=i;}}
+ return lo+(bt+0.5)/k;
+}
+function blobs(mask,g,w,h,minA){
+ const lab=new Uint8Array(w*h),out=[],stack=new Int32Array(w*h);
+ for(let i=0;i<w*h;i++){
+  if(!mask[i]||lab[i])continue;
+  let sp=0,a=0,sx=0,sy=0;stack[sp++]=i;lab[i]=1;
+  while(sp){const p=stack[--sp],x=p%w,y=(p/w)|0;a++;sx+=x;sy+=y;
+   for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=h)continue;
+    for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=w)continue;const q=yy*w+xx;
+     if(mask[q]&&!lab[q]){lab[q]=1;stack[sp++]=q;}}}}
+  if(a>=minA)out.push([sx/a,sy/a]);
+ }
+ return out;
+}
+function detect(g,w,h,sens,minA){
+ norm(g);
+ const a=boxBlur(boxBlur(g,w,h,2),w,h,2),bg=boxBlur(g,w,h,25);
+ const sm=new Float32Array(w*h);for(let i=0;i<sm.length;i++)sm[i]=a[i]-bg[i];
+ const t=Math.max(otsu(sm),1e-3)*sens,mask=new Uint8Array(w*h);
+ for(let i=0;i<mask.length;i++)mask[i]=sm[i]>t?1:0;
+ return blobs(mask,g,w,h,minA);
+}
+function quickTrack(dets,gate,maxAge){
+ const tracks={};let live=[],nid=0;
+ dets.forEach((d,f)=>{
+  const pairs=[];
+  live.forEach((t,i)=>d.forEach((p,j)=>{
+   const dd=Math.hypot(t.x-p[0],t.y-p[1]);
+   if(dd<=gate*Math.sqrt(f-t.last))pairs.push([dd,i,j]);}));
+  pairs.sort((a,b)=>a[0]-b[0]);
+  const ui=new Set(),uj=new Set();
+  for(const [dd,i,j] of pairs){
+   if(ui.has(i)||uj.has(j))continue;ui.add(i);uj.add(j);
+   const t=live[i];t.x=d[j][0];t.y=d[j][1];t.last=f;
+   tracks[t.id].push([f,+t.x.toFixed(1),+t.y.toFixed(1)]);}
+  d.forEach((p,j)=>{if(!uj.has(j)){const id=nid++;
+   tracks[id]=[[f,+p[0].toFixed(1),+p[1].toFixed(1)]];live.push({id,x:p[0],y:p[1],last:f});}});
+  live=live.filter(t=>f-t.last<=maxAge);
+ });
+ return tracks;
+}
+const msg=t=>{$("mstat").textContent=t;};
+let PY=null;
+const PYFILES=["__init__.py","interfaces.py","detect/classic.py","track/nearest.py","track/kalman.py","track/tracklet.py","track/flow.py"];
+async function initPy(){
+ if(PY)return PY;
+ msg("Loading Python in your browser (about 25 s the first time)...");
+ if(!window.loadPyodide)await new Promise((ok,bad)=>{const s=document.createElement("script");
+  s.src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js";s.onload=ok;s.onerror=()=>bad(new Error("could not load Pyodide"));document.head.append(s);});
+ const py=await loadPyodide();
+ await py.loadPackage(["numpy","scipy","scikit-image"]);
+ for(const f of PYFILES){
+  const p="/home/pyodide/src/"+f;py.FS.mkdirTree(p.substring(0,p.lastIndexOf("/")));
+  py.FS.writeFile(p,await (await fetch("py/src/"+f)).text());
+ }
+ py.runPython(`
+import sys, json
+sys.path.insert(0,"/home/pyodide")
+import numpy as np
+from src.detect.classic import ClassicDetector, features
+from src.track.nearest import NearestNeighbourTracker as NN
+from src.track.kalman import KalmanHungarianTracker as KH
+from src.track.tracklet import TrackletTracker as TL
+from src.track.flow import FlowTracker as FT
+FEATS=[]
+DET=None
+def setup(min_area, thr):
+    global DET
+    DET=ClassicDetector(min_area=min_area, thr_scale=thr); FEATS.clear()
+def add(buf, w, h):
+    im=np.asarray(buf.to_py(), dtype=np.float32).reshape(h, w)
+    FEATS.append(features(DET.detect(im), im)); return len(FEATS[-1])
+def conv(t):
+    return {str(i):[[int(f),round(float(x),1),round(float(y),1)] for f,(x,y) in sorted(d.items())] for i,d in t.items()}
+def run(k):
+    xy=[d[:,:2] for d in FEATS]
+    return json.dumps({
+     "A":conv(NN(25*k).track(xy)),
+     "B":conv(KH(25*k,10,1.0,1.0).track(xy)),
+     "C":conv(TL(link_gate=20*k,join_gate=30*k,amb=0,max_cost=3,w_gap=0.1,ratio=0.5,w_size=2.0,w_int=1.0,w_mot=0.5).track(FEATS)),
+     "F":conv(FT(gate=30*k,max_gap=10,birth=2.5,death=2.5,w_gap=0.3).track(FEATS))})
+`);
+ PY=py;return py;
+}
+const SWAP16=false;   // set true if 16-bit TIFFs look like noise or stripes
+const isTiff=f=>/\.tiff?$/i.test(f.name);
+async function tiffPages(file){
+ const buf=await file.arrayBuffer(),out=[];
+ for(const ifd of UTIF.decode(buf)){
+  UTIF.decodeImage(buf,ifd);
+  if(!ifd.data||!ifd.width)continue;
+  const w=ifd.width,h=ifd.height,bps=ifd.t258?ifd.t258[0]:8,spp=ifd.t277?ifd.t277[0]:1;
+  let px;
+  if(bps===16){
+   const b=ifd.data,n=b.byteLength-(b.byteLength%2);
+   px=new Uint16Array(b.buffer.slice(b.byteOffset,b.byteOffset+n));
+   if(SWAP16)for(let i=0;i<px.length;i++)px[i]=((px[i]&255)<<8)|(px[i]>>8);
+  }else if(bps===8)px=ifd.data;
+  else throw new Error("unsupported bit depth "+bps);
+  const c=Math.min(spp,3),g=new Float32Array(w*h);
+  for(let i=0;i<g.length;i++){let s=0;for(let k=0;k<c;k++)s+=px[i*spp+k];g[i]=s/c;}
+  const sm=[];for(let i=0;i<g.length;i+=7)sm.push(g[i]);sm.sort((a,b)=>a-b);
+  const lo=sm[(sm.length*0.01)|0],hi=sm[Math.min(sm.length-1,(sm.length*0.998)|0)],k2=1/(hi-lo+1e-9);
+  const rgba=new Uint8ClampedArray(w*h*4);
+  for(let i=0;i<g.length;i++){
+   const v=Math.pow(Math.min(1,Math.max(0,(g[i]-lo)*k2)),0.5)*255;
+   rgba[4*i]=rgba[4*i+1]=rgba[4*i+2]=v;rgba[4*i+3]=255;
   }
-  if(!best){$('info').textContent='No cell there.';return;}
-  const [id,pts]=best;let dist=0,fr=0;
-  for(let i=1;i<pts.length;i++){dist+=Math.hypot(pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2])*D.um_per_px;fr+=pts[i][0]-pts[i-1][0];}
-  const sp=fr?dist/(fr*D.min_per_frame/60):0;
-  $('info').textContent=`Track ${id} (${$('trk').value}): ${pts.length} detections, frames ${pts[0][0]+1}-${pts[pts.length-1][0]+1}, path ${dist.toFixed(1)} µm, mean speed ${sp.toFixed(1)} µm/h`;
+  out.push(new ImageData(rgba,w,h));
+ }
+ return out;
 }
-$('sl').oninput=e=>show(+e.target.value);
-$('trk').onchange=()=>show(cur);$('tr').onchange=()=>show(cur);
-$('seq').onchange=load;
-$('play').onclick=()=>{
-  if(timer){clearInterval(timer);timer=null;$('play').textContent='Play';return;}
-  $('play').textContent='Pause';
-  timer=setInterval(()=>show((cur+1)%D.frames),200);
-};
+async function analyse(){
+ const files=[...$("files").files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+ if(!files.length){msg("Choose your image files first.");return;}
+ const um=+$("um").value,mins=+$("mins").value,sens=+$("sens").value,mina=+$("mina").value,gate=+$("gate").value;
+ const items=[];
+ try{
+  for(const f of files){
+   if(isTiff(f)){msg(`Reading ${f.name}...`);await new Promise(r=>setTimeout(r));
+    for(const im of await tiffPages(f))items.push({raw:im});}
+   else items.push({file:f});
+  }
+ }catch(e){msg("Could not read the TIFF: "+e.message);return;}
+ if(items.length<2){msg("Need at least 2 frames (a multi-page TIFF counts one frame per page).");return;}
+ if(MY&&MY.urls)MY.urls.forEach(u=>URL.revokeObjectURL(u));
+ const cv=document.createElement("canvas"),ctx=cv.getContext("2d",{willReadFrequently:true});
+ let w=0,h=0,s=1;const dets=[],urls=[];
+ const usePy=$("py").checked;let py=null,counts=[];
+ if(usePy){try{py=await initPy();py.globals.get("setup")(mina,sens*0.6);}catch(e){msg("Python failed to load: "+e.message);return;}}
+ try{
+  for(let f=0;f<items.length;f++){
+   msg(`Analysing frame ${f+1} of ${items.length}...`);
+   await new Promise(r=>setTimeout(r));
+   const it=items[f];let src,close=()=>{};
+   if(it.raw){const t=document.createElement("canvas");t.width=it.raw.width;t.height=it.raw.height;t.getContext("2d").putImageData(it.raw,0,0);src=t;}
+   else{src=await createImageBitmap(it.file);close=()=>src.close();}
+   if(!w){s=Math.min(1,1400/src.width);w=Math.round(src.width*s);h=Math.round(src.height*s);cv.width=w;cv.height=h;}
+   if(usePy&&f===0)py.globals.get("setup")(mina*s*s,sens*0.6);
+   ctx.drawImage(src,0,0,w,h);close();
+   if(it.raw)urls.push(await new Promise(r=>cv.toBlob(b=>r(URL.createObjectURL(b)),"image/png")));
+   else urls.push(URL.createObjectURL(it.file));
+   const px=ctx.getImageData(0,0,w,h).data,g=new Float32Array(w*h);
+   for(let i=0;i<g.length;i++)g[i]=0.299*px[4*i]+0.587*px[4*i+1]+0.114*px[4*i+2];
+   if(usePy)counts.push(py.globals.get("add")(g,w,h));else dets.push(detect(g,w,h,sens,mina*s*s));
+   items[f]=null;
+  }
+ }catch(e){msg("Could not read the frames. Use frames of the same size.");return;}
+ let T,avg;
+ if(usePy){msg("Running trackers A, B, C and F...");await new Promise(r=>setTimeout(r));
+  T=JSON.parse(py.globals.get("run")(gate*s/25));avg=counts.reduce((a,b)=>a+b,0)/counts.length;}
+ else{T={Q:quickTrack(dets,gate*s,6)};avg=dets.reduce((a,d)=>a+d.length,0)/dets.length;}
+ MY={frames:items.length,w,h,um_per_px:um/s,min_per_frame:mins,tracks:T,urls};
+ if(![...$("seq").options].some(o=>o.value==="mine"))$("seq").add(new Option("My images","mine"));
+ $("seq").value="mine";useData(MY,usePy?["A","F"]:["Q","Q"]);
+ msg(`Done: ${items.length} frames, about ${avg.toFixed(0)} cells per frame, ${Object.keys(Object.values(T)[0]).length} tracks. If the count looks wrong, change Sensitivity or Min cell size and analyse again.`);
+ $("info").textContent="Your data is loaded. Click a cell for its stats, or download the CSV.";
+}
+
+$("play").onclick=toggle;
+$("csv").onclick=exportCsv;
+$("go").onclick=analyse;
+$("sl").oninput=e=>go(+e.target.value);
+$("seq").onchange=()=>{$("seq").value==="mine"&&MY?(useData(MY,Object.keys(MY.tracks).includes("F")?["A","F"]:["Q","Q"])):load();};
+$("cmp").onchange=()=>{$("selL").disabled=!$("cmp").checked;build();};
+for(const id of ["selL","selR","tr"])$(id).onchange=()=>{for(const v of views)v.selId=null;draw();};
+$("fps").onchange=()=>{if(timer){toggle();toggle();}};
+addEventListener("resize",()=>{layout();draw();});
+addEventListener("keydown",e=>{
+ if(e.target.tagName==="BUTTON")e.target.blur();
+ if(["SELECT","INPUT"].includes(e.target.tagName)&&e.target.type!=="checkbox")return;
+ if(e.code==="Space"){e.preventDefault();toggle();}
+ else if(e.key==="ArrowRight")go(cur+1);else if(e.key==="ArrowLeft")go(cur-1);
+});
 load();
 </script></body></html>
