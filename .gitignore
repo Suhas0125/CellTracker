@@ -3,4 +3,7 @@ __pycache__/
 .venv/
 data/
 .vscode/
+viewer/data/code.zip
+policy.json
+unexplained.png
 viewer/data/
